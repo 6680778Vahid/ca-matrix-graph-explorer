@@ -1,4 +1,4 @@
-/* Finite group construction and synchronous CA evolution using a b c^{-1}.
+/* Finite group construction and synchronous CA evolution using a b c^{-1} or a b c.
    All internal indices are zero-based; display ranks are applied only after evolution. */
 (function(root){
 'use strict';
@@ -98,12 +98,14 @@ function createGroup(spec,parseMatrix){
  default:throw Error('Select a group family.');
  }
 }
-function evolve(group,base=1){
+function evolve(group,base=1,updateRule='abc_inv'){
+ if(updateRule!=='abc_inv'&&updateRule!=='abc')throw Error('Unknown CA update rule.');
+ const invertRight=updateRule==='abc_inv';
  const {n,table,inv}=group;let row=Uint16Array.from({length:n},(_,i)=>i),m=new Array(n);
  for(let t=0;t<n;t++){
   m[t]=Array.from(row,v=>v+base);if(t===n-1)break;
   const next=new Uint16Array(n);
-  for(let j=0;j<n;j++){const a=row[(j+n-1)%n],b=row[j],c=row[(j+1)%n];next[j]=table[table[a][b]][inv[c]];}
+  for(let j=0;j<n;j++){const a=row[(j+n-1)%n],b=row[j],c=row[(j+1)%n];next[j]=table[table[a][b]][invertRight?inv[c]:c];}
   row=next;
  }
  return m;
