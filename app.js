@@ -4,6 +4,7 @@ let symmetry=null,manuallyAdjusted=false,fallbackLayout='',sourceMode='group',ge
 let data=null,result=null,opts=null,positions=[],selected=-1,hover=-1,zoom=1,pan={x:0,y:0},page=0,filtered=[],drawQueued=false,stale=false;
 const graph=$('graphCanvas'),ctx=graph.getContext('2d'),heat=$('heat'),hctx=heat.getContext('2d'),wrap=$('canvasWrap');
 const PAGE=12, MAX_DRAW=15000, num=n=>n.toLocaleString('en-US');
+function updateWord(rule){return rule==='abc'?'abc':'abc⁻¹';}
 function status(text,isError=false){$('message').textContent=text;$('message').className=isError?'error':'';}
 function groupSpec(){return {family:$('groupFamily').value,ordering:$('ordering').value,factors:$('factors').value,dimension:$('dimension').value,prime:$('prime').value,m:$('mParameter').value,degree:$('permDegree').value,generators:$('generators').value,table:$('groupTable').value};}
 function refreshGroupFields(){
@@ -50,8 +51,8 @@ function generate(){
   let d,freshGroup=null;
   if(sourceMode==='group'){
    freshGroup=CAGroups.createGroup(groupSpec(),parseMatrix);
-   let base=$('base').value==='0'?0:1,m=CAGroups.evolve(freshGroup,base);
-   d={m,n:freshGroup.n,base,ambiguous:false};
+   let base=$('base').value==='0'?0:1,updateRule=$('updateRule')?.value||'abc_inv',m=CAGroups.evolve(freshGroup,base,updateRule);
+   d={m,n:freshGroup.n,base,ambiguous:false,updateRule};
    // Make an out-of-range default time row valid when the new group is smaller.
    $('timeRow').max=d.n-1;if(Number($('timeRow').value)>=d.n)$('timeRow').value=d.n-1;
   }else d=parseMatrix($('matrixInput').value,$('base').value);
@@ -61,14 +62,14 @@ function generate(){
   if(mode==='row'&&$('timeRow').value.trim()==='')throw Error('Enter a time row.');
   const r=construct(d,o);
   data=d;opts=o;result=r;generatedGroup=freshGroup;similarityOrder=null;symmetry=CASymmetry.analyze(r,o);
-  if(freshGroup){$('matrixInput').value=d.m.map(row=>row.join(' ')).join('\n');$('groupName').textContent=freshGroup.label;$('groupSummary').textContent='Order '+num(d.n)+' · '+(freshGroup.ordering==='table'?'table rank order':freshGroup.ordering==='colex'?'colexicographic':'lexicographic')+' · identity rank '+(freshGroup.identity+d.base);}
+  if(freshGroup){$('matrixInput').value=d.m.map(row=>row.join(' ')).join('\n');$('groupName').textContent=freshGroup.label;$('groupSummary').textContent='Order '+num(d.n)+' · '+(freshGroup.ordering==='table'?'table rank order':freshGroup.ordering==='colex'?'colexicographic':'lexicographic')+' · identity rank '+(freshGroup.identity+d.base)+' · CA: '+updateWord(d.updateRule);}
   $('downloadCayley').disabled=!freshGroup;$('downloadRanks').disabled=!freshGroup;stale=false;selected=-1;hover=-1;zoom=1;pan={x:0,y:0};page=0;filtered=r.edges;$('searchEdge').value='';
   $('matrixBadge').textContent=d.n+' × '+d.n;$('vertexCount').value=d.n+' × '+d.n;$('timeRow').max=d.n-1;$('rankMin').textContent=d.base;$('rankMax').textContent=d.base+d.n-1;
   $('statN').textContent=num(d.n);$('statE').textContent=num(r.edges.length);$('statC').textContent=num(r.components);$('lastStatLabel').textContent=o.directed?'Self-loops':'Degree'+(symmetry.classes.length>1?'s':'');$('statL').textContent=o.directed?num(r.loopCount):symmetry.classes.length<=4?symmetry.classes.map(c=>c.degree).join(' / '):symmetry.classes[0].degree+'–'+symmetry.classes.at(-1).degree;
   $('edgeStatLabel').textContent=o.directed?'Directed edges':'Undirected edges';$('componentLabel').textContent=o.directed?'Weak components':'Components';
   let rule=mode==='cycle'?(r.nonPermutationRows?'Rows read as closed walks · '+r.nonPermutationRows+' non-permutation rows':'Each row read as a '+d.n+'-cycle'):mode==='symbol'?'Rank set: '+[...o.rankSet].sort((a,b)=>a-b).join(', '):mode==='row'?'Time row t = '+o.row:mode==='temporal'?'Consecutive time rows'+(o.wrap?' · cyclic':''):'Nonzero matrix entries';
   if(rule.length>95)rule=rule.slice(0,92)+'…';
-  $('graphSubtitle').textContent=(freshGroup?freshGroup.label+' · ':'')+rule+(symmetry.kind==='circulant'?' · circulant C'+d.n+'('+symmetry.jumps.join(', ')+')':'')+' · '+symmetry.description;$('valueHeader').textContent=mode==='symbol'||mode==='adjacency'?'Rank / value':'Occurrences';
+  $('graphSubtitle').textContent=(freshGroup?freshGroup.label+' · CA: '+updateWord(d.updateRule)+' · ':'')+rule+(symmetry.kind==='circulant'?' · circulant C'+d.n+'('+symmetry.jumps.join(', ')+')':'')+' · '+symmetry.description;$('valueHeader').textContent=mode==='symbol'||mode==='adjacency'?'Rank / value':'Occurrences';
   $('edgeCount').textContent=num(r.edges.length)+' edges in graph';$('zoomLabel').textContent='100%';
   status((freshGroup?'CA matrix and graph generated. ':'Graph generated. ')+(r.nonPermutationRows?num(r.nonPermutationRows)+' of '+num(d.n)+' rows '+(r.nonPermutationRows===1?'is a non-permutation':'are non-permutations')+' (closed walks). '+num(r.omittedLoops)+' self-adjacent '+(r.omittedLoops===1?'pair':'pairs')+' omitted.':d.ambiguous?'Ambiguous indexing: using 0-based ranks.':'Matrix validated.'));
   rebuildReverse();
@@ -244,7 +245,7 @@ function figureSVG(){
  if(subtitle.length>100)subtitle=subtitle.replace(' · '+symmetry.description,'');
  if(similarityView())subtitle='Circle order groups similar '+(opts.directed?'weak ':'')+'neighbourhoods; colour = '+(opts.directed?'total degree':'degree');
  const sub2=!similarityView()&&(subtitle.length>80||!subtitle.includes(symmetry.description))&&symmetry.description&&!subtitle.includes(symmetry.description)?symmetry.description:'';
- let parts=['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><rect width="100%" height="100%" fill="white"/><g font-family="Arial, sans-serif" fill="#17232e"><text x="325" y="23" text-anchor="middle" font-size="14">'+xml(title)+'</text><text x="325" y="43" text-anchor="middle" font-size="12.5">'+xml(subtitle)+'</text>',sub2?'<text x="325" y="59" text-anchor="middle" font-size="12">'+xml(sub2)+'</text>':'','</g><g transform="translate('+cx+' '+cy+') scale('+s+')">'];
+ let parts=['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><rect width="100%" height="100%" fill="white"/><g font-family="Arial, sans-serif" fill="#17232e"><text x="325" y="23" text-anchor="middle" font-size="14">'+xml(data.updateRule?title+' · '+updateWord(data.updateRule):title)+'</text><text x="325" y="43" text-anchor="middle" font-size="12.5">'+xml(subtitle)+'</text>',sub2?'<text x="325" y="59" text-anchor="middle" font-size="12">'+xml(sub2)+'</text>':'','</g><g transform="translate('+cx+' '+cy+') scale('+s+')">'];
  if(symmetryView()&&symmetry.mirror)parts.push('<path d="M0 -234 L0 234" stroke="#a3a9ad" stroke-width=".85" stroke-dasharray="3 3" fill="none"/>');
  for(const e of edges){let g=edgeGeometry(e),st=edgeStyle(e,dense,false),path='M '+g.sx+' '+g.sy+(g.type==='c'?' C '+[g.c1x,g.c1y,g.c2x,g.c2y,g.ex,g.ey].join(' '):' Q '+[g.cx,g.cy,g.ex,g.ey].join(' '));
  parts.push('<path d="'+path+'" stroke="'+st.color+'" stroke-width="'+st.width+'" opacity="'+st.opacity+'" fill="none"/>');if(g.arrow&&!dense){let z=g.arrow;parts.push('<polygon points="'+[[g.ex,g.ey],[g.ex-z*Math.cos(g.angle-.42),g.ey-z*Math.sin(g.angle-.42)],[g.ex-z*Math.cos(g.angle+.42),g.ey-z*Math.sin(g.angle+.42)]].map(p=>p.join(',')).join(' ')+'" fill="'+st.color+'"/>');}if(showEdge)parts.push('<text x="'+g.lx+'" y="'+g.ly+'" text-anchor="middle" dominant-baseline="middle" font-family="monospace" font-size="10" paint-order="stroke" stroke="white" stroke-width="3" fill="#365466">'+xml(edgeLabel(e))+'</text>');
@@ -263,6 +264,7 @@ $('sourceGroup').addEventListener('click',()=>{if(sourceMode!=='group')setSource
 $('sourceMatrix').addEventListener('click',()=>{if(sourceMode!=='matrix')setSource('matrix');});
 $('groupFamily').addEventListener('change',()=>{refreshGroupFields();groupDirty();});
 for(const id of ['factors','dimension','prime','mParameter','permDegree','generators','groupTable','ordering'])$(id).addEventListener('input',groupDirty);
+$('updateRule')?.addEventListener('change',flagDirty);
 $('matrixInput').addEventListener('input',flagDirty);$('base').addEventListener('change',flagDirty);$('mode').addEventListener('change',changeMode);
 for(const id of ['symbols','timeRow','wrapTime','directed','loops'])$(id).addEventListener('input',flagDirty);
 $('layout').addEventListener('change',layoutGraph);$('labels').addEventListener('change',scheduleDraw);$('weights').addEventListener('change',scheduleDraw);
