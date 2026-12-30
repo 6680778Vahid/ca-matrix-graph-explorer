@@ -96,3 +96,24 @@ assert.equal(similarity.degreeColor(1,1,5),'#440154');assert.equal(similarity.de
 const twins=[new Set([2,3]),new Set([2,3]),new Set([0,1]),new Set([0,1])];
 assert.deepEqual(similarity.circularOrder(twins,[2,2,2,2]),[0,1,2,3]);
 console.log('Similarity circle verified across group families, deterministic ordering, colour scale, and unchanged edge counts.');
+
+// Verify both update words for every supported group family and both rank bases.
+for(const [spec,n] of [...cases,[{family:'dihedral',m:20,ordering:'colex'},40]]){
+ const g=groups.createGroup(spec,parseMatrix);
+ for(const base of [0,1]){
+  const m=groups.evolve(g,base,'abc');
+  assert.equal(m.length,n);assert.deepEqual(m[0],Array.from({length:n},(_,i)=>i+base));
+  for(let t=0;t<n-1;t++)for(let j=0;j<n;j++){
+   const a=m[t][(j+n-1)%n]-base,b=m[t][j]-base,c=m[t][(j+1)%n]-base;
+   assert.equal(m[t+1][j],g.table[g.table[a][b]][c]+base);
+  }
+  const r=construct({m,n,base},{mode:'cycle'});
+  assert.equal(r.degree.length,n);assert.equal(r.edges.reduce((s,e)=>s+e.count,0)+r.omittedLoops,n*n);
+  assert.deepEqual(groups.evolve(g,base,'abc_inv'),groups.evolve(g,base));
+ }
+}
+const c5=groups.abelian([5]);
+assert.deepEqual(groups.evolve(c5,0,'abc')[1],[0,3,1,4,2]);
+assert.notDeepEqual(groups.evolve(c5,0,'abc'),groups.evolve(c5,0,'abc_inv'));
+assert.throws(()=>groups.evolve(c5,0,'unknown'),/Unknown CA update rule/);
+console.log('Both selectable update rules verified across finite-group families, rank bases and graph construction.');
