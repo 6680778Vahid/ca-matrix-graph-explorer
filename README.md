@@ -11,7 +11,7 @@ Open `index.html` in a browser. To serve it locally, run `python3 -m http.server
 
 ## Features
 
-- Generate a rank matrix from a finite group with the synchronous cyclic rule `(a,b,c) → abc⁻¹`, or import your own square rank matrix.
+- Generate a rank matrix from a finite group with either synchronous cyclic rule `(a,b,c) → abc⁻¹` (default) or `(a,b,c) → abc`, or import your own square rank matrix.
 - Choose lexicographic or colexicographic enumeration for applicable group families.
 - Construct the graph from row cycles or walks, or choose another edge rule.
 - Explore symmetry and orbit layouts, degree rings, similarity circles (degree colours), rank-order circles, grids, and force-directed layouts.
